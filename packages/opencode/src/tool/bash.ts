@@ -16,6 +16,7 @@ import { Shell } from "@/shell/shell"
 
 import { BashArity } from "@/permission/arity"
 import { Truncate } from "./truncation"
+import { BackgroundProcess } from "../session/background"
 
 const MAX_METADATA_LENGTH = 30_000
 const DEFAULT_TIMEOUT = Flag.OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS || 2 * 60 * 1000
@@ -73,6 +74,12 @@ export const BashTool = Tool.define("bash", async () => {
         .describe(
           "Clear, concise description of what this command does in 5-10 words. Examples:\nInput: ls\nOutput: Lists files in current directory\n\nInput: git status\nOutput: Shows working tree status\n\nInput: npm install\nOutput: Installs package dependencies\n\nInput: mkdir foo\nOutput: Creates directory 'foo'",
         ),
+      background: z
+        .boolean()
+        .describe(
+          "Run the command in background. The command will continue running while you work on other tasks. Use this for long-running processes like builds, tests, or dev servers.",
+        )
+        .optional(),
     }),
     async execute(params, ctx) {
       const cwd = params.workdir || Instance.directory
@@ -164,6 +171,26 @@ export const BashTool = Tool.define("bash", async () => {
         detached: process.platform !== "win32",
       })
 
+      // Handle explicit background parameter
+      if (params.background) {
+        BackgroundProcess.register(proc, {
+          command: params.command,
+          sessionID: ctx.sessionID,
+        })
+
+        return {
+          title: params.description,
+          metadata: {
+            backgrounded: true,
+            pid: proc.pid,
+            description: params.description,
+            output: "",
+            exit: null,
+          },
+          output: `Started in background (PID: ${proc.pid})\nCommand: ${params.command}\n\nUse the background tool to manage this process:\n- List all: background({ action: "list" })\n- Read output: background({ action: "read", pid: ${proc.pid} })\n- Kill: background({ action: "kill", pid: ${proc.pid} })\n- Wait for completion: background({ action: "wait", pid: ${proc.pid} })`,
+        }
+      }
+
       let output = ""
 
       // Initialize metadata with empty output
@@ -191,6 +218,7 @@ export const BashTool = Tool.define("bash", async () => {
       let timedOut = false
       let aborted = false
       let exited = false
+      let backgrounded = false
 
       const kill = () => Shell.killTree(proc, { exited: () => exited })
 
@@ -211,10 +239,25 @@ export const BashTool = Tool.define("bash", async () => {
         void kill()
       }, timeout + 100)
 
+      // Expose background/kill capabilities to session layer for Ctrl+B support
       await new Promise<void>((resolve, reject) => {
+        BackgroundProcess.setCurrent(ctx.sessionID, {
+          kill: async () => {
+            await kill()
+          },
+          background: () => {
+            backgrounded = true
+            BackgroundProcess.register(proc, {
+              command: params.command,
+              sessionID: ctx.sessionID,
+            })
+            resolve()
+          },
+        })
         const cleanup = () => {
           clearTimeout(timeoutTimer)
           ctx.abort.removeEventListener("abort", abortHandler)
+          BackgroundProcess.setCurrent(ctx.sessionID, undefined)
         }
 
         proc.once("exit", () => {
@@ -229,6 +272,21 @@ export const BashTool = Tool.define("bash", async () => {
           reject(error)
         })
       })
+
+      // If process was backgrounded, return background status
+      if (backgrounded) {
+        return {
+          title: params.description,
+          metadata: {
+            backgrounded: true,
+            pid: proc.pid,
+            description: params.description,
+            output: output,
+            exit: null,
+          },
+          output: `Backgrounded (PID: ${proc.pid})\nCommand: ${params.command}\n\nCurrent output:\n${output}\n\nUse the background tool to manage this process:\n- List all: background({ action: "list" })\n- Read output: background({ action: "read", pid: ${proc.pid} })\n- Kill: background({ action: "kill", pid: ${proc.pid} })\n- Wait for completion: background({ action: "wait", pid: ${proc.pid} })`,
+        }
+      }
 
       const resultMetadata: string[] = []
 
@@ -250,6 +308,8 @@ export const BashTool = Tool.define("bash", async () => {
           output: output.length > MAX_METADATA_LENGTH ? output.slice(0, MAX_METADATA_LENGTH) + "\n\n..." : output,
           exit: proc.exitCode,
           description: params.description,
+          backgrounded: false,
+          pid: proc.pid,
         },
         output,
       }

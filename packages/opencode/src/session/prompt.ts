@@ -44,6 +44,7 @@ import { SessionStatus } from "./status"
 import { LLM } from "./llm"
 import { iife } from "@/util/iife"
 import { Shell } from "@/shell/shell"
+import { BackgroundProcess } from "./background"
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -252,6 +253,17 @@ export namespace SessionPrompt {
     delete s[sessionID]
     SessionStatus.set(sessionID, { type: "idle" })
     return
+  }
+
+  export function background(sessionID: string) {
+    log.info("background current process", { sessionID })
+    const current = BackgroundProcess.getCurrent(sessionID)
+    if (!current) {
+      log.warn("no current process to background", { sessionID })
+      return false
+    }
+    current.background()
+    return true
   }
 
   export const loop = fn(Identifier.schema("session"), async (sessionID) => {

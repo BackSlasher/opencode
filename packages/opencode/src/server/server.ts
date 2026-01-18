@@ -1062,6 +1062,36 @@ export namespace Server {
             return c.json(true)
           },
         )
+        .post(
+          "/session/:sessionID/background",
+          describeRoute({
+            summary: "Background current process",
+            description:
+              "Move the currently running bash process to background, allowing it to continue while you work on other tasks.",
+            operationId: "session.background",
+            responses: {
+              200: {
+                description: "Successfully backgrounded current process",
+                content: {
+                  "application/json": {
+                    schema: resolver(z.boolean()),
+                  },
+                },
+              },
+              ...errors(400, 404),
+            },
+          }),
+          validator(
+            "param",
+            z.object({
+              sessionID: z.string(),
+            }),
+          ),
+          async (c) => {
+            const result = SessionPrompt.background(c.req.valid("param").sessionID)
+            return c.json(result)
+          },
+        )
 
         .post(
           "/session/:sessionID/share",

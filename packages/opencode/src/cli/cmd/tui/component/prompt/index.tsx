@@ -13,7 +13,8 @@ import { useKeybind } from "@tui/context/keybind"
 import { usePromptHistory, type PromptInfo } from "./history"
 import { usePromptStash } from "./stash"
 import { DialogStash } from "../dialog-stash"
-import { type AutocompleteRef, Autocomplete } from "./autocomplete"
+import { DialogBackground } from "../dialog-background"
+import { Editor as PromptEditor } from "./editor"
 import { useCommandDialog } from "../dialog-command"
 import { useRenderer } from "@opentui/solid"
 import { Editor } from "@tui/util/editor"
@@ -222,6 +223,37 @@ export function Prompt(props: PromptProps) {
             setStore("interrupt", 0)
           }
           dialog.clear()
+        },
+      },
+      {
+        title: "Background current process",
+        value: "session.background",
+        disabled: status().type === "idle",
+        category: "Session",
+        onSelect: async (dialog) => {
+          if (autocomplete.visible) return
+          if (!input.focused) return
+          if (!props.sessionID) return
+
+          const result = await sdk.client.session.background({
+            sessionID: props.sessionID,
+          })
+
+          if (result) {
+            // Process was backgrounded successfully
+            dialog.clear()
+          }
+        },
+      },
+      {
+        title: "List background processes",
+        value: "background.list",
+        category: "Session",
+        onSelect: (dialog) => {
+          if (autocomplete.visible) return
+          if (!input.focused) return
+
+          dialog.replace(<DialogBackground />)
         },
       },
       {

@@ -41,3 +41,13 @@ export namespace BusEvent {
       })
   }
 }
+
+export const BackgroundProcessCompleted = BusEvent.define(
+  "background.process.completed",
+  z.object({
+    sessionID: z.string(),
+    pid: z.number(),
+    exitCode: z.number(),
+    output: z.string(),
+  }),
+)

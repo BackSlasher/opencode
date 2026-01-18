@@ -4,6 +4,16 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {})
 }
 
+export type EventBackgroundProcessCompleted = {
+  type: "background.process.completed"
+  properties: {
+    sessionID: string
+    pid: number
+    exitCode: number
+    output: string
+  }
+}
+
 export type EventInstallationUpdated = {
   type: "installation.updated"
   properties: {
@@ -846,6 +856,7 @@ export type EventGlobalDisposed = {
 }
 
 export type Event =
+  | EventBackgroundProcessCompleted
   | EventInstallationUpdated
   | EventInstallationUpdateAvailable
   | EventProjectUpdated
@@ -998,6 +1009,14 @@ export type KeybindsConfig = {
    * Compact the session
    */
   session_compact?: string
+  /**
+   * Move current process to background
+   */
+  background_current?: string
+  /**
+   * List background processes
+   */
+  background_list?: string
   /**
    * Scroll messages up by one page
    */
@@ -2967,6 +2986,39 @@ export type SessionAbortResponses = {
 }
 
 export type SessionAbortResponse = SessionAbortResponses[keyof SessionAbortResponses]
+
+export type SessionBackgroundData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+  }
+  url: "/session/{sessionID}/background"
+}
+
+export type SessionBackgroundErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Not found
+   */
+  404: NotFoundError
+}
+
+export type SessionBackgroundError = SessionBackgroundErrors[keyof SessionBackgroundErrors]
+
+export type SessionBackgroundResponses = {
+  /**
+   * Successfully backgrounded current process
+   */
+  200: boolean
+}
+
+export type SessionBackgroundResponse = SessionBackgroundResponses[keyof SessionBackgroundResponses]
 
 export type SessionUnshareData = {
   body?: never
